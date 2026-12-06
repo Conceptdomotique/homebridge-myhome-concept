@@ -1,0 +1,61 @@
+name: release
+
+# Publie sur npm et crée la release GitHub (avec les notes du CHANGELOG) quand on
+# pousse un tag vX.Y.Z. Le badge « Verified by Homebridge » exige une release GitHub
+# avec notes pour chaque version publiée.
+#
+#   git tag v2.0.0 && git push origin v2.0.0
+#
+# Secret requis : NPM_TOKEN (jeton npm « Automation » du compte conceptdomotique).
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          registry-url: https://registry.npmjs.org
+
+      - name: Le tag correspond à package.json
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "Le tag v$TAG ne correspond pas à la version $PKG de package.json"; exit 1
+          fi
+
+      - name: Notes de version depuis le CHANGELOG
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[?" v "\\]?([ ]|$)" { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Aucune section « ## $VERSION » dans CHANGELOG.md"; exit 1
+          fi
+          cat release-notes.md
+
+      - run: npm install
+      - run: npm run check
+
+      - name: Publier sur npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Créer la release GitHub
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

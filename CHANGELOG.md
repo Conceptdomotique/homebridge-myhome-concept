@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.0.0
+
+Version préparée pour la candidature au badge « Verified by Homebridge ».
+**Aucun `config.json` à modifier, et les accessoires existants sont conservés dans
+HomeKit** (pièces, scènes et automatisations comprises).
+
+### Changed
+- **Plateforme dynamique.** Le plugin était une plateforme statique : il passe en
+  plateforme dynamique, seule forme acceptée pour le badge. L'identifiant de chaque
+  accessoire est calculé comme Homebridge le faisait jusqu'ici
+  (`<platform>:<name>`), et les services gardent leur type et leur sous-type :
+  HomeKit retrouve les mêmes accessoires. Vérifié en démarrant Homebridge 2.5.1 avec
+  la 1.0.0 puis avec cette version sur la même installation : les 190 identifiants
+  HomeKit (AID/IID) existants sont tous inchangés.
+- Comme avant, **renommer un appareil dans la config le recrée dans HomeKit** : le nom
+  sert d'identifiant. Un appareil retiré de la config est maintenant retiré de
+  Homebridge proprement.
+- **Node.js 22, 24 ou 26** (versions LTS supportées). Node 20 n'est plus pris en charge.
+- Historique Eve toujours enregistré dans le dossier de Homebridge. L'option
+  `storage: "googleDrive"` est abandonnée : son autorisation se faisait dans une
+  console interactive au premier démarrage et elle exigeait un module non installé.
+  Elle est ignorée avec un avertissement. Attention : c'était aussi le choix par
+  défaut quand `storage` n'était pas renseigné.
+
+### Fixed
+- **Sous Homebridge 2, six types d'accessoires ne se chargeaient pas** :
+  `MHPowerMeter`, `MHDryContact` (contact et mouvement), `MHControlledLoad`,
+  `MHRain`, `MHScenario` et `MHIrrigation`. Leurs caractéristiques et services sur
+  mesure (Eve) étaient déclarés avec un motif refusé par HAP-NodeJS v1 ; ils sont
+  réécrits en classes, avec les mêmes UUID.
+- **`MHTimedRelay` était exclu de HomeKit sous Homebridge 2** (permissions de
+  caractéristique invalides : `Perms.READ` / `Perms.WRITE` n'existent plus).
+- `MHPowerMeter` levait une exception non gérée une dizaine de secondes après le
+  démarrage, ce qui arrêtait Homebridge.
+- Une trame de la passerelle qui faisait échouer un handler pouvait arrêter
+  Homebridge : l'erreur est désormais journalisée et la trame suivante traitée.
+- Sans adresse de passerelle, le plugin ne démarre plus (il tentait de se connecter
+  à une adresse vide) ; sans liste `devices`, il ne plante plus.
+- Une entrée de configuration invalide (type inconnu, nom manquant, nom en double)
+  est ignorée avec un message au lieu de bloquer l'appareil ou le plugin.
+- Les connexions à la passerelle sont fermées à l'arrêt de Homebridge.
+
+### Added
+- Tests automatiques (`npm test`) avec une fausse passerelle OpenWebNet, exécutés
+  en CI sur Node 22 / 24 / 26 et Homebridge 1.x / 2.x.
+- Workflow de publication : un tag `vX.Y.Z` publie sur npm et crée la release
+  GitHub avec les notes de ce fichier.
+
 ## 1.0.0
 
 Première version publiée sous le nom **MyHome Concept V1** (`homebridge-myhome-concept`).
