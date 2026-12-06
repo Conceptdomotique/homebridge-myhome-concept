@@ -4,7 +4,7 @@ var mh = require(path.join(__dirname, '/lib/mhclient'));
 var sprintf = require("sprintf-js").sprintf, inherits = require("util").inherits;
 var events = require('events'), util = require('util'), fs = require('fs');
 var Accessory, Characteristic, Service, UUIDGen;
-var Formats, Perms, Units; // Homebridge v2 : récupérés depuis api.hap (voir module.exports)
+var Formats, Perms, Units, PERM_READ, PERM_WRITE, PERM_NOTIFY; // Homebridge v2 : récupérés depuis api.hap (voir module.exports)
 var moment = require('moment');
 var correctingInterval = require('correcting-interval');
 const version = require('./package.json').version;
@@ -49,6 +49,23 @@ var deviceInGroup = function (accessory, group) {
 	return false;
 };
 
+/*
+ * Options de l'historique Eve (fakegato-history). Il est toujours stocké en local,
+ * dans le dossier de Homebridge : l'option « googleDrive » des versions précédentes
+ * demandait une autorisation saisie dans une console interactive au premier démarrage,
+ * et exigeait le module googleapis qui n'est pas installé avec le plugin.
+ */
+var historyOptions = function (device, disableTimer) {
+	if (device.config.storage && device.config.storage !== 'fs' && !historyOptions.warned) {
+		historyOptions.warned = true;
+		device.log.warn("L'option \"storage\": \"" + device.config.storage + "\" n'est plus prise en charge : " +
+			"l'historique Eve est enregistré dans le dossier de Homebridge.");
+	}
+	var options = { storage: 'fs' };
+	if (disableTimer) options.disableTimer = true;
+	return options;
+};
+
 module.exports = function (homebridge) {
 	Service = homebridge.hap.Service;
 	Characteristic = homebridge.hap.Characteristic;
@@ -61,6 +78,10 @@ module.exports = function (homebridge) {
 	Formats = homebridge.hap.Formats || Characteristic.Formats;
 	Perms   = homebridge.hap.Perms   || Characteristic.Perms;
 	Units   = homebridge.hap.Units   || Characteristic.Units;
+	// HAP-NodeJS v1 a supprimé les alias Perms.READ / Perms.WRITE.
+	PERM_READ   = Perms.PAIRED_READ  || Perms.READ;
+	PERM_WRITE  = Perms.PAIRED_WRITE || Perms.WRITE;
+	PERM_NOTIFY = Perms.NOTIFY;
 
 	// Homebridge v2 : Characteristic.getValue() a été supprimé. Ce plugin l'utilise
 	// partout pour rafraîchir une caractéristique (déclencher le handler 'get' et
@@ -86,189 +107,136 @@ module.exports = function (homebridge) {
 
 	var FakeGatoHistoryService = require('fakegato-history')(homebridge);
 
-	/* Try to map Elgato custom vars */
-	LegrandMyHome.CurrentPowerConsumption = function () {
-		Characteristic.call(this, 'Consumption', 'E863F10D-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT16,
-			unit: "Watts",
-			maxValue: 100000,
-			minValue: 0,
-			minStep: 1,
-			perms: [Perms.READ, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
+	/*
+	 * Caractéristiques et services sur mesure (Elgato Eve et propres au plugin).
+	 *
+	 * HAP-NodeJS v1 (Homebridge 2) déclare Characteristic et Service comme des classes
+	 * ES : l'ancien motif `Characteristic.call(this, ...)` + `util.inherits` lève
+	 * « Class constructor cannot be invoked without 'new' » et l'accessoire entier ne
+	 * se chargeait pas. On passe par de vraies sous-classes, qui fonctionnent aussi
+	 * avec Homebridge 1.x. Les UUID et les propriétés sont inchangés.
+	 */
+	var defineCharacteristic = function (displayName, uuid, props) {
+		var CustomCharacteristic = class extends Characteristic {
+			constructor() {
+				super(displayName, uuid, props);
+				this.value = this.getDefaultValue();
+			}
+		};
+		CustomCharacteristic.UUID = uuid;
+		return CustomCharacteristic;
 	};
-	LegrandMyHome.CurrentPowerConsumption.UUID = 'E863F10D-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.CurrentPowerConsumption, Characteristic);
-
-	LegrandMyHome.TotalConsumption = function () {
-		Characteristic.call(this, 'Energy', 'E863F10C-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.FLOAT,
-			unit: "kWh",
-			maxValue: 100000000000,
-			minValue: 0,
-			minStep: 0.001,
-			perms: [Perms.READ, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
+	var defineService = function (uuid, characteristics) {
+		var CustomService = class extends Service {
+			constructor(displayName, subtype) {
+				super(displayName, uuid, subtype);
+				characteristics().forEach(function (characteristic) {
+					this.addCharacteristic(characteristic);
+				}.bind(this));
+			}
+		};
+		CustomService.UUID = uuid;
+		return CustomService;
 	};
-	LegrandMyHome.TotalConsumption.UUID = 'E863F10C-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.TotalConsumption, Characteristic);
+	var EVE = function (code) { return 'E863F' + code + '-079E-48FF-8F27-9C2605A29F52'; };
 
-	LegrandMyHome.ResetTotal = function () {
-		Characteristic.call(this, 'Reset', 'E863F112-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT32,
-			perms: [Perms.READ, Perms.NOTIFY, Perms.WRITE]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.ResetTotal.UUID = 'E863F112-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.ResetTotal, Characteristic);
+	LegrandMyHome.CurrentPowerConsumption = defineCharacteristic('Consumption', EVE('10D'), {
+		format: Formats.UINT16, unit: "Watts", maxValue: 100000, minValue: 0, minStep: 1,
+		perms: [PERM_READ, PERM_NOTIFY]
+	});
+	LegrandMyHome.TotalConsumption = defineCharacteristic('Energy', EVE('10C'), {
+		format: Formats.FLOAT, unit: "kWh", maxValue: 100000000000, minValue: 0, minStep: 0.001,
+		perms: [PERM_READ, PERM_NOTIFY]
+	});
+	LegrandMyHome.ResetTotal = defineCharacteristic('Reset', EVE('112'), {
+		format: Formats.UINT32, perms: [PERM_READ, PERM_NOTIFY, PERM_WRITE]
+	});
+	LegrandMyHome.Sensitivity = defineCharacteristic('Sensitivity', EVE('120'), {
+		format: Formats.UINT16, maxValue: 7, minValue: 0, minStep: 1, perms: [PERM_READ, PERM_WRITE]
+	});
+	LegrandMyHome.Duration = defineCharacteristic('Duration', EVE('12D'), {
+		format: Formats.UINT16, maxValue: 3600, minValue: 0, minStep: 1, perms: [PERM_READ, PERM_WRITE]
+	});
+	LegrandMyHome.LastActivation = defineCharacteristic('LastActivation', EVE('11A'), {
+		format: Formats.UINT32, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
+	LegrandMyHome.TimesOpened = defineCharacteristic('TimesOpened', EVE('129'), {
+		format: Formats.UINT32, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
+	LegrandMyHome.Char118 = defineCharacteristic('Char118', EVE('118'), {
+		format: Formats.UINT32, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
+	LegrandMyHome.Char119 = defineCharacteristic('Char119', EVE('119'), {
+		format: Formats.UINT32, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
+	LegrandMyHome.Char131 = defineCharacteristic('Char131', EVE('131'), {
+		format: Formats.DATA, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
+	LegrandMyHome.Char11D = defineCharacteristic('Char11D', EVE('11D'), {
+		format: Formats.DATA, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
+	LegrandMyHome.SimpleBoolean = defineCharacteristic('Esegui', '6C716596-A86D-4810-86A7-6F258DE448C3', {
+		format: Formats.BOOL, perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
+	});
 
-	LegrandMyHome.Sensitivity = function () {
-		Characteristic.call(this, 'Sensitivity', 'E863F120-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT16,
-			maxValue: 7,
-			minValue: 0,
-			minStep: 1,
-			perms: [Perms.READ, Perms.WRITE]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.Sensitivity.UUID = 'E863F120-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.Sensitivity, Characteristic);
-
-	LegrandMyHome.Duration = function () {
-		Characteristic.call(this, 'Duration', 'E863F12D-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT16,
-			maxValue: 3600,
-			minValue: 0,
-			minStep: 1,
-			perms: [Perms.READ, Perms.WRITE]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.Duration.UUID = 'E863F12D-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.Duration, Characteristic);
-
-	LegrandMyHome.LastActivation = function () {
-		Characteristic.call(this, 'LastActivation', 'E863F11A-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT32,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.LastActivation.UUID = 'E863F11A-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.LastActivation, Characteristic);
-
-	LegrandMyHome.TimesOpened = function () {
-		Characteristic.call(this, 'TimesOpened', 'E863F129-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT32,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.TimesOpened.UUID = 'E863F129-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.TimesOpened, Characteristic);
-
-	LegrandMyHome.Char118 = function () {
-		Characteristic.call(this, 'Char118', 'E863F118-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT32,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.Char118.UUID = 'E863F118-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.Char118, Characteristic);
-
-	LegrandMyHome.Char119 = function () {
-		Characteristic.call(this, 'Char119', 'E863F119-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.UINT32,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.Char119.UUID = 'E863F119-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.Char119, Characteristic);
-
-	LegrandMyHome.Char131 = function () {
-		Characteristic.call(this, 'Char131', 'E863F131-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.DATA,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.Char131.UUID = 'E863F131-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.Char131, Characteristic);
-
-	LegrandMyHome.Char11D = function () {
-		Characteristic.call(this, 'Char11D', 'E863F11D-079E-48FF-8F27-9C2605A29F52');
-		this.setProps({
-			format: Formats.DATA,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.Char11D.UUID = 'E863F11D-079E-48FF-8F27-9C2605A29F52';
-	inherits(LegrandMyHome.Char11D, Characteristic);
-
-	LegrandMyHome.SimpleBoolean = function () {
-		Characteristic.call(this, 'Esegui', '6C716596-A86D-4810-86A7-6F258DE448C3');
-		this.setProps({
-			format: Formats.BOOL,
-			perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
-		});
-		this.value = this.getDefaultValue();
-	};
-	LegrandMyHome.SimpleBoolean.UUID = '6C716596-A86D-4810-86A7-6F258DE448C3';
-	inherits(LegrandMyHome.SimpleBoolean, Characteristic);
-
-	LegrandMyHome.PowerMeterService = function (displayName, subtype) {
-		Service.call(this, displayName, '00000001-0000-1777-8000-775D67EC4377', subtype);
-		this.addCharacteristic(LegrandMyHome.CurrentPowerConsumption);
-		this.addCharacteristic(LegrandMyHome.TotalConsumption);
-		this.addCharacteristic(LegrandMyHome.ResetTotal);
-	};
-	inherits(LegrandMyHome.PowerMeterService, Service);
-
+	LegrandMyHome.PowerMeterService = defineService('00000001-0000-1777-8000-775D67EC4377', function () {
+		return [LegrandMyHome.CurrentPowerConsumption, LegrandMyHome.TotalConsumption, LegrandMyHome.ResetTotal];
+	});
 	LegrandMyHome.FakeGatoHistoryService = FakeGatoHistoryService;
-	inherits(LegrandMyHome.FakeGatoHistoryService, Service);
-
-	LegrandMyHome.ControlledLoadService = function (displayName, subtype) {
-		Service.call(this, displayName, 'D43133F2-9BDE-4731-9FF2-B427189DCB4A', subtype);
-		this.addCharacteristic(Characteristic.OutletInUse);
-		this.addCharacteristic(Characteristic.Active);
-	};
-	inherits(LegrandMyHome.ControlledLoadService, Service);
-
-	LegrandMyHome.ScenarioService = function (displayName, subtype) {
-		Service.call(this, displayName, '524C7C75-1D86-44BA-A923-554BDA240EE5', subtype);
-		this.addCharacteristic(Characteristic.Active);
-		this.addCharacteristic(LegrandMyHome.SimpleBoolean);
-	};
-	inherits(LegrandMyHome.ScenarioService, Service);
-
-	LegrandMyHome.RainSensorService = function (displayName, subtype) {
-		Service.call(this, displayName, '9018CDC8-DEF9-49D5-A969-63F8CCAAB1A6', subtype);
-		this.addCharacteristic(Characteristic.CurrentRelativeHumidity);
-	};
-	inherits(LegrandMyHome.RainSensorService, Service);
+	LegrandMyHome.ControlledLoadService = defineService('D43133F2-9BDE-4731-9FF2-B427189DCB4A', function () {
+		return [Characteristic.OutletInUse, Characteristic.Active];
+	});
+	LegrandMyHome.ScenarioService = defineService('524C7C75-1D86-44BA-A923-554BDA240EE5', function () {
+		return [Characteristic.Active, LegrandMyHome.SimpleBoolean];
+	});
+	LegrandMyHome.RainSensorService = defineService('9018CDC8-DEF9-49D5-A969-63F8CCAAB1A6', function () {
+		return [Characteristic.CurrentRelativeHumidity];
+	});
 
 	process.setMaxListeners(0);
-	homebridge.registerPlatform("homebridge-myhome-concept", "LegrandMyHome", LegrandMyHome);
+	homebridge.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, LegrandMyHome);
 
 };
 
+const PLUGIN_NAME = "homebridge-myhome-concept";
+const PLATFORM_NAME = "LegrandMyHome";
+
+/* Type d'accessoire déclaré dans la config -> classe qui l'implémente. */
+const DEVICE_TYPES = {
+	MHRelay: function () { return MHRelay; },
+	MHOutlet: function () { return MHRelay; },
+	MHBlind: function () { return MHBlind; },
+	MHBlindAdvanced: function () { return MHBlindAdvanced; },
+	MHTimedRelay: function () { return MHTimedRelay; },
+	MHRain: function () { return MHRain; },
+	MHDimmer: function () { return MHDimmer; },
+	MHThermostat: function () { return MHThermostat; },
+	MHExternalThermometer: function () { return MHThermometer; },
+	MHDryContact: function () { return MHDryContact; },
+	MHAux: function () { return MHAux; },
+	MHScenario: function () { return MHScenario; },
+	MHPowerMeter: function () { return MHPowerMeter; },
+	MHAlarm: function () { return MHAlarm; },
+	MHControlledLoad: function () { return MHControlledLoad; },
+	MHIrrigation: function () { return MHIrrigation; },
+	MHGroup: function () { return MHGroup; },
+};
+
+/*
+ * Plateforme dynamique.
+ *
+ * Jusqu'à la 1.x, le plugin était une plateforme statique : Homebridge créait les
+ * accessoires à chaque démarrage à partir de accessories(callback). La plateforme est
+ * désormais dynamique : les accessoires sont mis en cache par Homebridge, restaurés
+ * via configureAccessory(), puis complétés dans didFinishLaunching.
+ *
+ * Pour qu'une installation existante garde ses accessoires dans HomeKit (pièces,
+ * scènes, automatisations), l'UUID de chaque accessoire est calculé exactement comme
+ * Homebridge le faisait pour une plateforme statique :
+ *     uuid.generate(`${nom de la plateforme dans la config}:${nom de l'accessoire}`)
+ * Les services gardent leur type et leur sous-type ; Homebridge réattribue donc les
+ * mêmes identifiants HomeKit (AID/IID) depuis son cache d'identifiants.
+ */
 class LegrandMyHome {
 	constructor(log, config, api) {
 		this.log = log;
@@ -277,31 +245,154 @@ class LegrandMyHome {
 		this.ready = false;
 		this.devices = [];
 		this.lightBuses = [];
-		this.controller = new mh.MyHomeClient(config.ipaddress, config.port, config.ownpassword, config.setclock, this);
-		this.config.devices.forEach(function (accessory) {
-			this.log.info("LegrandMyHome: adds accessory");
-			accessory.parent = this;
-			if (accessory.accessory == 'MHRelay') this.devices.push(new MHRelay(this.log, accessory));
-			if (accessory.accessory == 'MHBlind') this.devices.push(new MHBlind(this.log, accessory));
-			if (accessory.accessory == 'MHBlindAdvanced') this.devices.push(new MHBlindAdvanced(this.log, accessory));
-			if (accessory.accessory == 'MHOutlet') this.devices.push(new MHRelay(this.log, accessory));
-			if (accessory.accessory == 'MHTimedRelay') this.devices.push(new MHTimedRelay(this.log, accessory));
-			if (accessory.accessory == 'MHRain') this.devices.push(new MHRain(this.log, accessory));
-			if (accessory.accessory == 'MHDimmer') this.devices.push(new MHDimmer(this.log, accessory));
-			if (accessory.accessory == 'MHThermostat') this.devices.push(new MHThermostat(this.log, accessory));
-			if (accessory.accessory == 'MHExternalThermometer') this.devices.push(new MHThermometer(this.log, accessory));
-			if (accessory.accessory == 'MHDryContact') this.devices.push(new MHDryContact(this.log, accessory));
-			if (accessory.accessory == 'MHAux') this.devices.push(new MHAux(this.log, accessory));
-			if (accessory.accessory == 'MHScenario') this.devices.push(new MHScenario(this.log, accessory));
-			if (accessory.accessory == 'MHPowerMeter') this.devices.push(new MHPowerMeter(this.log, accessory));
-			if (accessory.accessory == 'MHAlarm') this.devices.push(new MHAlarm(this.log, accessory));
-			if (accessory.accessory == 'MHControlledLoad') this.devices.push(new MHControlledLoad(this.log, accessory));
-			if (accessory.accessory == 'MHIrrigation') this.devices.push(new MHIrrigation(this.log, accessory));
-			if (accessory.accessory == 'MHGroup') this.devices.push(new MHGroup(this.log, accessory));
+		this.cachedAccessories = new Map();
 
+		if (!this.config.ipaddress) {
+			this.log.warn("Aucune adresse de passerelle (\"ipaddress\") configurée : le plugin ne démarre pas. " +
+				"Configurez-le depuis l'interface Homebridge.");
+			return;
+		}
+
+		this.controller = new mh.MyHomeClient(this.config.ipaddress, this.config.port || 20000,
+			this.config.ownpassword, this.config.setclock, this);
+
+		var devices = Array.isArray(this.config.devices) ? this.config.devices : [];
+		devices.forEach(function (deviceConfig, index) {
+			this.createDevice(deviceConfig, index);
 		}.bind(this));
-		this.log.info("LegrandMyHome for MyHome Gateway at " + config.ipaddress + ":" + config.port);
-		this.controller.start();
+
+		this.log.info("LegrandMyHome for MyHome Gateway at " + this.config.ipaddress + ":" + (this.config.port || 20000));
+
+		if (this.api && typeof this.api.on === 'function') {
+			this.api.on('didFinishLaunching', function () {
+				this.syncAccessories();
+				this.controller.start();
+			}.bind(this));
+			this.api.on('shutdown', function () {
+				this.controller.stop();
+			}.bind(this));
+		}
+	}
+
+	/* Crée l'objet d'un appareil de la config ; un appareil invalide est ignoré, pas fatal. */
+	createDevice(deviceConfig, index) {
+		if (!deviceConfig || typeof deviceConfig !== 'object') {
+			this.log.warn("Appareil n°" + (index + 1) + " ignoré : entrée de configuration invalide.");
+			return;
+		}
+		var type = DEVICE_TYPES[deviceConfig.accessory];
+		if (!type) {
+			this.log.warn("Appareil \"" + (deviceConfig.name || index + 1) + "\" ignoré : type \"" +
+				deviceConfig.accessory + "\" inconnu.");
+			return;
+		}
+		if (!deviceConfig.name) {
+			this.log.warn("Appareil n°" + (index + 1) + " (" + deviceConfig.accessory + ") ignoré : il n'a pas de nom.");
+			return;
+		}
+		try {
+			deviceConfig.parent = this;
+			this.devices.push(new (type())(this.log, deviceConfig));
+		} catch (e) {
+			this.log.error("Appareil \"" + deviceConfig.name + "\" ignoré : " + (e && e.message ? e.message : e));
+		}
+	}
+
+	/* Homebridge restaure chaque accessoire mis en cache avant didFinishLaunching. */
+	configureAccessory(accessory) {
+		this.cachedAccessories.set(accessory.UUID, accessory);
+	}
+
+	/* UUID identique à celui que Homebridge calculait pour la plateforme statique. */
+	accessoryUUID(device) {
+		var platformType = this.config.platform || PLATFORM_NAME;
+		return UUIDGen.generate(platformType + ":" + device.name);
+	}
+
+	syncAccessories() {
+		var added = [], updated = [], kept = new Set();
+
+		this.devices = this.devices.filter(function (device) {
+			var uuid = this.accessoryUUID(device);
+			if (kept.has(uuid)) {
+				this.log.error("Appareil \"" + device.name + "\" ignoré : un autre appareil porte déjà ce nom. " +
+					"Chaque appareil doit avoir un nom unique.");
+				return false;
+			}
+			try {
+				var accessory = this.cachedAccessories.get(uuid);
+				var isNew = !accessory;
+				if (isNew) {
+					accessory = new this.api.platformAccessory(device.name, uuid);
+				}
+				this.attachServices(accessory, device);
+				accessory.context.accessory = device.config.accessory;
+				accessory.context.address = device.config.address;
+				kept.add(uuid);
+				(isNew ? added : updated).push(accessory);
+				return true;
+			} catch (e) {
+				this.log.error("Erreur lors de la création de l'accessoire \"" + device.name + "\" : " +
+					(e && e.message ? e.message : e));
+				return false;
+			}
+		}.bind(this));
+
+		if (added.length > 0) {
+			added.forEach(function (a) { this.log.info("Ajout de l'accessoire \"" + a.displayName + "\""); }.bind(this));
+			this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);
+		}
+		if (updated.length > 0) {
+			this.api.updatePlatformAccessories(updated);
+		}
+
+		var stale = [];
+		this.cachedAccessories.forEach(function (accessory, uuid) {
+			if (!kept.has(uuid)) stale.push(accessory);
+		});
+		if (stale.length > 0) {
+			stale.forEach(function (a) { this.log.info("Retrait de l'accessoire \"" + a.displayName + "\" (absent de la configuration)"); }.bind(this));
+			this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
+		}
+	}
+
+	/*
+	 * Les services d'un accessoire restauré du cache n'ont plus leurs handlers : on les
+	 * remplace par ceux que construit l'appareil, comme le faisait Homebridge pour une
+	 * plateforme statique (fusion du service AccessoryInformation, ajout des autres).
+	 */
+	attachServices(accessory, device) {
+		var services = (device.getServices() || []).filter(function (s) { return !!s; });
+		if (services.length === 0) {
+			throw new Error("l'appareil ne fournit aucun service");
+		}
+		var infoUUID = Service.AccessoryInformation.UUID;
+
+		accessory.services.slice().forEach(function (service) {
+			if (service.UUID !== infoUUID) accessory.removeService(service);
+		});
+
+		var information = accessory.getService(Service.AccessoryInformation);
+		services.forEach(function (service) {
+			if (service.UUID === infoUUID) {
+				service.setCharacteristic(Characteristic.Name, device.name);
+				service.getCharacteristic(Characteristic.Identify).removeAllListeners('set');
+				information.replaceCharacteristicsFromService(service);
+			} else {
+				accessory.addService(service);
+			}
+		});
+
+		accessory.removeAllListeners('identify');
+		if (typeof device.identify === 'function') {
+			accessory.on('identify', function () {
+				try {
+					device.identify(function () { });
+				} catch (e) {
+					this.log.error("Erreur pendant l'identification de \"" + device.name + "\" : " + e);
+				}
+			}.bind(this));
+		}
 	}
 
 	onMonitor(_frame) {
@@ -937,10 +1028,6 @@ class LegrandMyHome {
 		}.bind(this));
 	}
 
-	accessories(callback) {
-		this.log.debug("LegrandMyHome (accessories readed)");
-		callback(this.devices);
-	}
 }
 
 class MHRelay {
@@ -1052,7 +1139,7 @@ class MHTimedRelay {
 				maxValue: 3540,
 				minValue: 0,
 				minStep: 60,
-				perms: [Perms.READ, Perms.WRITE, Perms.NOTIFY]
+				perms: [PERM_READ, PERM_WRITE, PERM_NOTIFY]
 			});
 		this.OutletService.getCharacteristic(Characteristic.On)
 			.on('set', (_value, callback) => {
@@ -1527,6 +1614,18 @@ class MHPowerMeter {
 		this.ExtraPersistedData = {};
 		this.log.info(sprintf("LegrandMyHome::MHPowerMeter create object"));
 		correctingInterval.setCorrectingInterval(function () {
+			// La minuterie démarre avant que Homebridge construise les services.
+			if (!this.powerLoggingService || !this.powerMeterService) return;
+			try {
+				this.updatePower();
+			} catch (e) {
+				this.log.error("MHPowerMeter \"" + this.name + "\" : " + (e && e.message ? e.message : e));
+			}
+		}.bind(this), this.refresh * 1000);
+	}
+
+	updatePower() {
+		{
 			if (this.powerLoggingService.isHistoryLoaded()) {
 				this.ExtraPersistedData = this.powerLoggingService.getExtraPersistedData();
 				if (this.ExtraPersistedData != undefined) {
@@ -1548,7 +1647,7 @@ class MHPowerMeter {
 			this.powerMeterService.getCharacteristic(LegrandMyHome.TotalConsumption).getValue(null);
 			this.powerLoggingService.addEntry({ time: moment().unix(), power: this.value });
 			this.mh.getPower();
-		}.bind(this), this.refresh * 1000);
+		}
 	}
 
 	identify(callback) {
@@ -1595,10 +1694,7 @@ class MHPowerMeter {
 				callback(null, this.lastReset);
 			});
 
-		if (this.config.storage == 'fs')
-			this.powerLoggingService = new LegrandMyHome.FakeGatoHistoryService("energy", this, { storage: 'fs' });
-		else
-			this.powerLoggingService = new LegrandMyHome.FakeGatoHistoryService("energy", this, { storage: 'googleDrive', path: 'homebridge' });
+		this.powerLoggingService = new LegrandMyHome.FakeGatoHistoryService("energy", this, historyOptions(this));
 
 		return [service, this.powerMeterService, this.powerLoggingService, this.outlet];
 	}
@@ -1730,10 +1826,7 @@ class MHDryContact {
 		switch (this.type) {
 			case 'Contact':
 				this.dryContactService = new Service.ContactSensor(this.name);
-				if (this.config.storage == 'fs')
-					this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("door", this, { storage: 'fs' });
-				else
-					this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("door", this, { storage: 'googleDrive', path: 'homebridge' });
+				this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("door", this, historyOptions(this));
 				this.dryContactService.addCharacteristic(LegrandMyHome.LastActivation);
 				this.dryContactService.addCharacteristic(LegrandMyHome.TimesOpened);
 				this.dryContactService.addCharacteristic(LegrandMyHome.ResetTotal);
@@ -1824,10 +1917,7 @@ class MHDryContact {
 				return [service, this.dryContactService];
 			case 'Motion':
 				this.dryContactService = new Service.MotionSensor(this.name);
-				if (this.config.storage == 'fs')
-					this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("motion", this, { storage: 'fs' });
-				else
-					this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("motion", this, { storage: 'googleDrive', path: 'homebridge' });
+				this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("motion", this, historyOptions(this));
 				this.dryContactService.addCharacteristic(LegrandMyHome.Sensitivity);
 				this.dryContactService.addCharacteristic(LegrandMyHome.Duration);
 				this.dryContactService.addCharacteristic(LegrandMyHome.LastActivation);
@@ -2136,10 +2226,7 @@ class MHIrrigation {
 
 		this.IrrigationService = new Service.Valve(this.name);
 
-		if (this.config.storage == 'fs')
-			this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("aqua", this, { storage: 'fs', disableTimer: true });
-		else
-			this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("aqua", this, { storage: 'googleDrive', path: 'homebridge', disableTimer: true });
+		this.LoggingService = new LegrandMyHome.FakeGatoHistoryService("aqua", this, historyOptions(this, true));
 		this.ExtraPersistedData = this.LoggingService.getExtraPersistedData();
 		if (this.ExtraPersistedData != undefined) {
 			this.lastActivation = this.ExtraPersistedData.lastActivation || 0;

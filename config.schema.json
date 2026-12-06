@@ -3,7 +3,7 @@
   "pluginType": "platform",
   "singular": false,
   "headerDisplay": "MyHome Concept V1 - Legrand / BTicino MyHome (OpenWebNet) platform for Homebridge. (The config key remains \"LegrandMyHome\".)",
-  "footerDisplay": "For help and the list of supported accessories see the [README](https://github.com/LeJeko/homebridge-myhome#readme).",
+  "footerDisplay": "For help and the list of supported accessories see the [README](https://github.com/Conceptdomotique/homebridge-myhome-concept#readme).",
   "schema": {
     "type": "object",
     "properties": {
@@ -161,15 +161,6 @@
               "type": "string",
               "required": false,
               "description": "MHRelay/MHOutlet: custom OpenWebNet frame to turn OFF."
-            },
-            "storage": {
-              "title": "Eve history storage",
-              "type": "string",
-              "required": false,
-              "oneOf": [
-                { "title": "Filesystem (fs)", "enum": ["fs"] },
-                { "title": "Google Drive (googleDrive)", "enum": ["googleDrive"] }
-              ]
             }
           }
         }

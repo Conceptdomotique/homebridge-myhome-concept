@@ -1,9 +1,24 @@
 {
   "name": "homebridge-myhome-concept",
   "displayName": "MyHome Concept V1",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "MyHome Concept - Legrand / BTicino MyHome (OpenWebNet) plugin for Homebridge",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "lib",
+    "config.schema.json",
+    "sample_config.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "lint": "node --check index.js && node --check lib/mhclient.js",
+    "test": "node --test --test-force-exit test/*.test.mjs",
+    "check": "npm run lint && npm test",
+    "prepublishOnly": "npm run check"
+  },
   "license": "MIT",
   "keywords": [
     "homebridge-plugin",
@@ -11,14 +26,17 @@
     "Bticino",
     "MyHome",
     "OpenWebNet",
-    "ovn"
+    "own",
+    "SCS"
   ],
   "engines": {
-    "node": "^20.0.0 || ^22.0.0 || ^24.0.0",
-    "homebridge": "^1.6.0 || ^2.0.0"
+    "node": "^22.10.0 || ^24.0.0 || ^26.0.0",
+    "homebridge": "^1.8.0 || ^2.0.0"
   },
   "author": {
-    "name": "LeJeko"
+    "name": "Concept Domotique",
+    "email": "guillaume@conceptdomotique.be",
+    "url": "https://www.conceptdomotique.be"
   },
   "repository": {
     "type": "git",
@@ -38,5 +56,16 @@
   },
   "devDependencies": {
     "homebridge": "^2.0.0"
-  }
+  },
+  "contributors": [
+    {
+      "name": "angeloxx"
+    },
+    {
+      "name": "Simone Tisa (simont77)"
+    },
+    {
+      "name": "LeJeko"
+    }
+  ]
 }

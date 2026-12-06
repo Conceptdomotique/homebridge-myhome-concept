@@ -121,12 +121,31 @@ Voir [`sample_config.json`](sample_config.json) pour les paramètres additionnel
 - 3455 comme MHExternalThermometer
 - 3477 comme MHContactSensor
 
-## Compatibilité Homebridge v2
+## Compatibilité
 
-Depuis la `0.3.0`, le plugin fonctionne sous Homebridge v1 **et** v2. Détails techniques de la
-migration dans [`MIGRATION-HOMEBRIDGE-V2.md`](MIGRATION-HOMEBRIDGE-V2.md). En résumé : enums HAP
-lus depuis `api.hap`, `Service.Battery` au lieu de `Service.BatteryService`, `Buffer.from`, et un
-shim qui réintroduit `Characteristic.getValue()` retiré en v2.
+- **Homebridge** 1.8 et suivantes, et Homebridge 2.x.
+- **Node.js** 22, 24 ou 26.
+
+Le plugin est testé automatiquement sur toutes ces combinaisons (voir `npm test`).
+
+### Mise à jour depuis la 1.x
+
+La 2.0 transforme le plugin en plateforme dynamique, ce que demande Homebridge pour le
+badge « Verified ». **Il n'y a rien à faire** : le `config.json` reste le même et les
+accessoires gardent leur identité dans HomeKit, avec leurs pièces, scènes et
+automatisations.
+
+Deux points à connaître :
+
+- Le nom d'un appareil sert d'identifiant. **Renommer un appareil dans la config le
+  recrée dans HomeKit**, comme c'était déjà le cas en 1.x. Renommez-le plutôt depuis
+  l'app Maison.
+- L'historique Eve est toujours enregistré dans le dossier de Homebridge : l'option
+  `storage` n'est plus utilisée.
+
+Sous Homebridge 2, plusieurs types d'accessoires ne fonctionnaient pas en 1.0.0
+(`MHPowerMeter`, `MHDryContact`, `MHControlledLoad`, `MHRain`, `MHScenario`,
+`MHIrrigation`, `MHTimedRelay`). Ils apparaîtront dans l'app Maison après la mise à jour.
 
 ## Bugs connus
 
@@ -136,6 +155,8 @@ shim qui réintroduit `Characteristic.getValue()` retiré en v2.
 
 - <https://github.com/angeloxx/homebridge-myhome> — première version
 - <https://github.com/simont77/homebridge-myhome> — accessoires additionnels et historique Elgato Eve
+- <https://github.com/LeJeko/homebridge-myhome> — publication npm et maintenance
+- [Concept Domotique](https://www.conceptdomotique.be) — compatibilité Homebridge v2, groupes, plateforme dynamique et maintenance actuelle
 
 ## Disclaimer
 

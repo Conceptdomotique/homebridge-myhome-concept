@@ -8,10 +8,14 @@ on:
 
 jobs:
   build:
+    name: tests (node ${{ matrix.node-version }}, homebridge ${{ matrix.homebridge }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20.x, 22.x, 24.x]
+        # Versions LTS de Node exigées pour le badge « Verified by Homebridge »
+        node-version: [22.x, 24.x, 26.x]
+        homebridge: ['1', '2']
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js ${{ matrix.node-version }}
@@ -20,7 +24,27 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Install dependencies
         run: npm install
-      - name: Syntax check
+      - name: Use Homebridge ${{ matrix.homebridge }}.x
+        run: npm install --no-save homebridge@${{ matrix.homebridge }}
+      - name: Lint and test
+        run: npm run check
+
+  package:
+    name: contenu du paquet npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - name: Vérifier les fichiers publiés
         run: |
-          node --check index.js
-          node --check lib/mhclient.js
+          npm pack --dry-run --json > pack.json
+          node -e "
+            const files = require('./pack.json')[0].files.map(f => f.path);
+            const required = ['index.js', 'lib/mhclient.js', 'config.schema.json', 'package.json', 'README.md', 'LICENSE'];
+            const missing = required.filter(f => !files.includes(f));
+            const extra = files.filter(f => f.startsWith('test/') || f.startsWith('.github/'));
+            if (missing.length || extra.length) { console.error({ missing, extra }); process.exit(1); }
+            console.log(files.join('\n'));
+          "
