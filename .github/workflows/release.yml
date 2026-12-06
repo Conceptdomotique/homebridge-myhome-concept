@@ -9,6 +9,9 @@ name: release
 # Publication npm par « Trusted Publishing » (OIDC) : aucun jeton à stocker.
 # Configuré une fois sur npmjs.com, dans les réglages du paquet → Trusted Publisher :
 #   GitHub Actions / Conceptdomotique / homebridge-myhome-concept / release.yml
+# Seule l'action « npm stage publish » est autorisée : le workflow prépare la version,
+# puis un mainteneur l'approuve (avec sa double authentification) sur npmjs.com ou avec
+# `npm stage approve`. Rien n'est publié sans cette validation.
 
 on:
   push:
@@ -54,8 +57,8 @@ jobs:
       - run: npm install
       - run: npm run check
 
-      - name: Publier sur npm
-        run: npm publish --access public
+      - name: Préparer la publication npm (à approuver sur npmjs.com)
+        run: npm stage publish --access public
 
       - name: Créer la release GitHub
         # Si la release a été créée à la main depuis GitHub, on y met les notes.
