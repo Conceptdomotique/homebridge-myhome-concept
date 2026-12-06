@@ -6,7 +6,9 @@ name: release
 #
 #   git tag v2.0.0 && git push origin v2.0.0
 #
-# Secret requis : NPM_TOKEN (jeton npm « Automation » du compte conceptdomotique).
+# Publication npm par « Trusted Publishing » (OIDC) : aucun jeton à stocker.
+# Configuré une fois sur npmjs.com, dans les réglages du paquet → Trusted Publisher :
+#   GitHub Actions / Conceptdomotique / homebridge-myhome-concept / release.yml
 
 on:
   push:
@@ -47,13 +49,13 @@ jobs:
           fi
           cat release-notes.md
 
+      # Le Trusted Publishing exige npm 11.5.1 ou plus récent.
+      - run: npm install -g npm@latest
       - run: npm install
       - run: npm run check
 
       - name: Publier sur npm
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
 
       - name: Créer la release GitHub
         run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
