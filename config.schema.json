@@ -10,14 +10,18 @@
       "platform": {
         "type": "string",
         "default": "LegrandMyHome",
-        "required": true,
         "readonly": true
+      },
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "MyHome",
+        "description": "Nom de la plateforme dans les logs Homebridge."
       },
       "ipaddress": {
         "title": "Gateway IP address",
         "type": "string",
         "format": "ipv4",
-        "required": true,
         "placeholder": "192.168.1.2",
         "description": "IP address or hostname of the MyHome IP gateway (e.g. F454, MH201)."
       },
@@ -25,27 +29,23 @@
         "title": "Port",
         "type": "integer",
         "default": 20000,
-        "required": true,
         "description": "OpenWebNet port, normally 20000."
       },
       "ownpassword": {
         "title": "OpenWebNet password",
         "type": "string",
         "default": "12345",
-        "required": false,
         "description": "OPEN/HMAC password configured on the gateway."
       },
       "setclock": {
         "title": "Set gateway clock hourly",
         "type": "boolean",
         "default": false,
-        "required": false,
         "description": "Let Homebridge update the gateway date/time every hour."
       },
       "description": {
         "title": "Description",
-        "type": "string",
-        "required": false
+        "type": "string"
       },
       "devices": {
         "title": "Devices",
@@ -56,115 +56,226 @@
             "accessory": {
               "title": "Type",
               "type": "string",
-              "required": true,
               "oneOf": [
-                { "title": "Light / Relay (MHRelay)", "enum": ["MHRelay"] },
-                { "title": "Dimmer (MHDimmer)", "enum": ["MHDimmer"] },
-                { "title": "Outlet (MHOutlet)", "enum": ["MHOutlet"] },
-                { "title": "Blind (MHBlind)", "enum": ["MHBlind"] },
-                { "title": "Advanced blind (MHBlindAdvanced)", "enum": ["MHBlindAdvanced"] },
-                { "title": "Timed relay (MHTimedRelay)", "enum": ["MHTimedRelay"] },
-                { "title": "Irrigation (MHIrrigation)", "enum": ["MHIrrigation"] },
-                { "title": "Thermostat (MHThermostat)", "enum": ["MHThermostat"] },
-                { "title": "External thermometer (MHExternalThermometer)", "enum": ["MHExternalThermometer"] },
-                { "title": "Dry contact (MHDryContact)", "enum": ["MHDryContact"] },
-                { "title": "Aux (MHAux)", "enum": ["MHAux"] },
-                { "title": "Scenario (MHScenario)", "enum": ["MHScenario"] },
-                { "title": "Power meter (MHPowerMeter)", "enum": ["MHPowerMeter"] },
-                { "title": "Alarm (MHAlarm)", "enum": ["MHAlarm"] },
-                { "title": "Controlled load (MHControlledLoad)", "enum": ["MHControlledLoad"] },
-                { "title": "Group command (MHGroup)", "enum": ["MHGroup"] }
+                {
+                  "title": "Light / Relay (MHRelay)",
+                  "enum": [
+                    "MHRelay"
+                  ]
+                },
+                {
+                  "title": "Dimmer (MHDimmer)",
+                  "enum": [
+                    "MHDimmer"
+                  ]
+                },
+                {
+                  "title": "Outlet (MHOutlet)",
+                  "enum": [
+                    "MHOutlet"
+                  ]
+                },
+                {
+                  "title": "Blind (MHBlind)",
+                  "enum": [
+                    "MHBlind"
+                  ]
+                },
+                {
+                  "title": "Advanced blind (MHBlindAdvanced)",
+                  "enum": [
+                    "MHBlindAdvanced"
+                  ]
+                },
+                {
+                  "title": "Timed relay (MHTimedRelay)",
+                  "enum": [
+                    "MHTimedRelay"
+                  ]
+                },
+                {
+                  "title": "Irrigation (MHIrrigation)",
+                  "enum": [
+                    "MHIrrigation"
+                  ]
+                },
+                {
+                  "title": "Thermostat (MHThermostat)",
+                  "enum": [
+                    "MHThermostat"
+                  ]
+                },
+                {
+                  "title": "External thermometer (MHExternalThermometer)",
+                  "enum": [
+                    "MHExternalThermometer"
+                  ]
+                },
+                {
+                  "title": "Dry contact (MHDryContact)",
+                  "enum": [
+                    "MHDryContact"
+                  ]
+                },
+                {
+                  "title": "Aux (MHAux)",
+                  "enum": [
+                    "MHAux"
+                  ]
+                },
+                {
+                  "title": "Scenario (MHScenario)",
+                  "enum": [
+                    "MHScenario"
+                  ]
+                },
+                {
+                  "title": "Power meter (MHPowerMeter)",
+                  "enum": [
+                    "MHPowerMeter"
+                  ]
+                },
+                {
+                  "title": "Alarm (MHAlarm)",
+                  "enum": [
+                    "MHAlarm"
+                  ]
+                },
+                {
+                  "title": "Controlled load (MHControlledLoad)",
+                  "enum": [
+                    "MHControlledLoad"
+                  ]
+                },
+                {
+                  "title": "Group command (MHGroup)",
+                  "enum": [
+                    "MHGroup"
+                  ]
+                }
               ]
             },
             "name": {
               "title": "Name",
-              "type": "string",
-              "required": true
+              "type": "string"
             },
             "address": {
               "title": "Address",
               "type": "string",
-              "required": false,
               "description": "MyHome address, B/A/PL for lights/blinds (e.g. 0/1/10) or a single/double digit for other devices. Not used for MHGroup."
             },
             "group": {
               "title": "Group number",
               "type": "integer",
-              "required": false,
               "description": "MHGroup only: OpenWebNet group number (1-255) to command."
             },
             "groups": {
               "title": "Member of groups",
               "type": "array",
-              "required": false,
               "description": "Group numbers this device belongs to. Its state is updated when a command for one of these groups is seen on the bus.",
-              "items": { "type": "integer" }
+              "items": {
+                "type": "integer"
+              }
             },
             "type": {
               "title": "Type",
               "type": "string",
-              "required": false,
               "description": "MHDryContact / MHAux: Contact, Motion, Leak or Gas. MHGroup: light, dimmer or blind.",
               "oneOf": [
-                { "title": "Contact", "enum": ["Contact"] },
-                { "title": "Motion", "enum": ["Motion"] },
-                { "title": "Leak", "enum": ["Leak"] },
-                { "title": "Gas", "enum": ["Gas"] },
-                { "title": "Light group", "enum": ["light"] },
-                { "title": "Dimmer group", "enum": ["dimmer"] },
-                { "title": "Blind group", "enum": ["blind"] }
+                {
+                  "title": "Contact",
+                  "enum": [
+                    "Contact"
+                  ]
+                },
+                {
+                  "title": "Motion",
+                  "enum": [
+                    "Motion"
+                  ]
+                },
+                {
+                  "title": "Leak",
+                  "enum": [
+                    "Leak"
+                  ]
+                },
+                {
+                  "title": "Gas",
+                  "enum": [
+                    "Gas"
+                  ]
+                },
+                {
+                  "title": "Light group",
+                  "enum": [
+                    "light"
+                  ]
+                },
+                {
+                  "title": "Dimmer group",
+                  "enum": [
+                    "dimmer"
+                  ]
+                },
+                {
+                  "title": "Blind group",
+                  "enum": [
+                    "blind"
+                  ]
+                }
               ]
             },
             "time": {
               "title": "Travel time (s)",
               "type": "integer",
-              "required": false,
               "description": "MHBlind: configured stop time in seconds."
             },
             "timer": {
               "title": "Duration (s)",
               "type": "integer",
-              "required": false,
               "description": "MHTimedRelay / MHIrrigation: default duration in seconds."
             },
             "duration": {
               "title": "Motion reset (s)",
               "type": "integer",
-              "required": false,
               "description": "MHDryContact (motion): seconds before resetting the motion state."
             },
             "refresh": {
               "title": "Refresh (s)",
               "type": "integer",
-              "required": false,
               "description": "MHPowerMeter: update interval in seconds."
             },
             "pul": {
               "title": "Pull (CEN) address",
-              "type": "boolean",
-              "required": false
+              "type": "boolean"
             },
             "invert": {
               "title": "Invert direction",
               "type": "boolean",
-              "required": false,
               "description": "MHBlind: invert up/down."
             },
             "frame_on": {
               "title": "Custom ON frame",
               "type": "string",
-              "required": false,
               "description": "MHRelay/MHOutlet: custom OpenWebNet frame to turn ON."
             },
             "frame_off": {
               "title": "Custom OFF frame",
               "type": "string",
-              "required": false,
               "description": "MHRelay/MHOutlet: custom OpenWebNet frame to turn OFF."
             }
-          }
+          },
+          "required": [
+            "accessory",
+            "name"
+          ]
         }
       }
-    }
+    },
+    "required": [
+      "ipaddress",
+      "port"
+    ]
   }
 }

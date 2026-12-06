@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.1
+
+Corrections demandées par les vérifications automatiques de Homebridge.
+
+### Fixed
+- `config.schema.json` : les champs obligatoires sont déclarés avec un tableau
+  `required` au niveau de l'objet, comme l'exige JSON Schema, au lieu de
+  `"required": true` sur chaque champ.
+- `config.schema.json` : ajout du champ `name` (nom de la plateforme dans les logs,
+  facultatif).
+- `package.json` : mot-clé `supports-hap`.
+- Chargement du client OpenWebNet par un `require` statique.
+
 ## 2.0.0
 
 Version préparée pour la candidature au badge « Verified by Homebridge ».
