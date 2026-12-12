@@ -65,6 +65,31 @@ var historyOptions = function (device, disableTimer) {
 	return options;
 };
 
+/*
+ * Durées lues dans la config, en secondes. Node transforme tout délai de minuterie
+ * supérieur à 2^31-1 ms (environ 24,8 jours) en délai de 1 ms : une valeur trop grande
+ * ferait donc partir la minuterie immédiatement. On borne chaque durée et on prévient.
+ */
+var SECONDS_LIMITS = {
+	time: { min: 0, max: 600 },       // MHBlind, MHGroup : temps de course
+	timer: { min: 1, max: 86400 },    // MHTimedRelay, MHIrrigation : durée par défaut
+	duration: { min: 1, max: 3600 },  // MHDryContact (mouvement) : remise à zéro
+	refresh: { min: 1, max: 3600 },   // MHPowerMeter : intervalle de mise à jour
+};
+var configSeconds = function (device, key, fallback) {
+	var limits = SECONDS_LIMITS[key];
+	var raw = device.config[key];
+	var value = Number(raw);
+	if (raw === undefined || raw === null || raw === '' || !isFinite(value)) value = fallback;
+	var bounded = Math.min(limits.max, Math.max(limits.min, value));
+	if (bounded !== value) {
+		var log = device.log || (device.config.parent && device.config.parent.log);
+		if (log) log.warn("\"" + device.name + "\" : " + key + " = " + raw + " s hors limites, " +
+			bounded + " s utilisé (de " + limits.min + " à " + limits.max + " s).");
+	}
+	return bounded;
+};
+
 module.exports = function (homebridge) {
 	Service = homebridge.hap.Service;
 	Characteristic = homebridge.hap.Characteristic;
@@ -192,7 +217,6 @@ module.exports = function (homebridge) {
 		return [Characteristic.CurrentRelativeHumidity];
 	});
 
-	process.setMaxListeners(0);
 	homebridge.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, LegrandMyHome);
 
 };
@@ -1110,7 +1134,7 @@ class MHTimedRelay {
 		this.UUID = UUIDGen.generate(sprintf("timedrelay-%s", config.address));
 		this.log = log;
 		this.power = false;
-		this.timer = config.timer || 1;
+		this.timer = configSeconds(this, 'timer', 1);
 		this.log.info(sprintf("LegrandMyHome::MHTimedRelay create object: %s", this.address));
 		this.mh.addLightBusDevice(this.address);
 
@@ -1223,7 +1247,7 @@ class MHBlind {
 		this.groups = config.groups || []; 		/* TODO */
 		this.pul = config.pul || false;
 		this.displayName = config.name;
-		this.time = config.time || 0;
+		this.time = configSeconds(this, 'time', 0);
 		this.UUID = UUIDGen.generate(sprintf("blind-%s", config.address));
 		this.log = log;
 		this.invert = config.invert || false;
@@ -1363,7 +1387,7 @@ class MHBlindAdvanced {
 		this.groups = config.groups || []; 		/* TODO */
 		this.pul = false; 						/* TODO */
 		this.displayName = config.name;
-		//this.time = config.time || 0;
+		//this.time = configSeconds(this, 'time', 0);
 		this.UUID = UUIDGen.generate(sprintf("blindplus-%s", config.address));
 		this.log = log;
 
@@ -1603,7 +1627,7 @@ class MHPowerMeter {
 		this.displayName = config.name;
 		this.UUID = UUIDGen.generate(sprintf("powermeter-%s", config.address));
 		this.log = log;
-		this.refresh = config.refresh || 15;
+		this.refresh = configSeconds(this, 'refresh', 15);
 		this.intPower = 0;
 		this.acquiredSamples = 0;
 		this.lastReset = 0;
@@ -1800,7 +1824,7 @@ class MHDryContact {
 		this.type = config.type;
 		this.numberOpened = 0;
 		this.durationhandle = null;
-		this.duration = config.duration || 30;
+		this.duration = configSeconds(this, 'duration', 30);
 		this.firstGet = true;
 		this.lastOpening = 0;
 		this.lastActivation = 0;
@@ -2196,7 +2220,7 @@ class MHIrrigation {
 		this.log = log;
 		this.power = false;
 		this.RemDuration = 1;
-		this.timer = config.timer || 1;
+		this.timer = configSeconds(this, 'timer', 1);
 		this.timerHandle = 0;
 		this.log.info(sprintf("LegrandMyHome::MHIrrigation create object: %s", this.address));
 		this.mh.addLightBusDevice(this.address);
@@ -2391,7 +2415,7 @@ class MHGroup {
 		this.group = config.group;
 		this.type = (config.type || 'light').toLowerCase();
 		this.invert = config.invert || false;
-		this.time = config.time || 0; /* temps de course optionnel (s) pour l'animation du volet */
+		this.time = configSeconds(this, 'time', 0); /* temps de course optionnel (s) pour l'animation du volet */
 		this.displayName = config.name;
 		this.UUID = UUIDGen.generate(sprintf("group-%s-%s", this.type, config.group));
 		this.log = log;

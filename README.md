@@ -4,6 +4,8 @@
 
 # MyHome Concept V1
 
+[![verified-by-homebridge](https://badgen.net/badge/homebridge/verified/purple)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
+
 `homebridge-myhome-concept`
 
 [![npm](https://img.shields.io/npm/v/homebridge-myhome-concept.svg)](https://www.npmjs.com/package/homebridge-myhome-concept)

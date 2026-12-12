@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.2
+
+Plugin désormais **Verified by Homebridge**. Cette version reprend les deux suggestions
+de l'équipe Homebridge lors de la vérification.
+
+### Fixed
+- Le plugin ne modifie plus la limite d'écouteurs de tout le processus Homebridge
+  (`process.setMaxListeners(0)`), ce qui masquait cet avertissement pour les autres
+  plugins.
+- Les durées de la config sont bornées : `time` (0 à 600 s), `timer` (1 à 86 400 s),
+  `duration` (1 à 3 600 s) et `refresh` (1 à 3 600 s). Une valeur au-delà d'environ
+  24,8 jours faisait partir la minuterie immédiatement. Une valeur hors limites est
+  ramenée dans l'intervalle, avec un avertissement dans les logs ; l'interface de
+  configuration de Homebridge les refuse aussi.
+
 ## 2.0.1
 
 Corrections demandées par les vérifications automatiques de Homebridge.

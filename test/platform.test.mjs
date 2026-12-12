@@ -205,3 +205,29 @@ test('une trame qui fait échouer un handler ne fait pas tomber Homebridge', asy
 	assert.ok(await waitFor(() => log.lines.some(([l, m]) => l === 'error' && m.includes('boum'))));
 	stop();
 });
+
+test('les durées hors limites sont bornées avec un avertissement', () => {
+	const { platform, log, stop } = startPlatform({
+		...baseConfig(),
+		devices: [
+			{ accessory: 'MHBlind', name: 'Volet', address: '0/2/1', time: 99999999 },
+			{ accessory: 'MHDryContact', name: 'Mouvement', address: '1', type: 'Motion', duration: 3000000 },
+			{ accessory: 'MHPowerMeter', name: 'Compteur', address: '0', refresh: 0 },
+			{ accessory: 'MHTimedRelay', name: 'Minuterie', address: '0/1/8', timer: 'abc' },
+		],
+	});
+	const byName = Object.fromEntries(platform.devices.map((d) => [d.name, d]));
+	assert.equal(byName.Volet.time, 600);
+	assert.equal(byName.Mouvement.duration, 3600);
+	assert.equal(byName.Compteur.refresh, 1);
+	assert.equal(byName.Minuterie.timer, 1);
+	assert.equal(log.lines.filter(([l, m]) => l === 'warn' && m.includes('hors limites')).length, 3);
+	stop();
+});
+
+test('le plugin ne modifie pas la limite d\'écouteurs du processus', () => {
+	const before = process.getMaxListeners();
+	const { stop } = startPlatform({ ...baseConfig(), devices: [] });
+	assert.equal(process.getMaxListeners(), before);
+	stop();
+});

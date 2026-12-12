@@ -229,22 +229,30 @@
             "time": {
               "title": "Travel time (s)",
               "type": "integer",
-              "description": "MHBlind: configured stop time in seconds."
+              "description": "MHBlind: configured stop time in seconds.",
+              "minimum": 0,
+              "maximum": 600
             },
             "timer": {
               "title": "Duration (s)",
               "type": "integer",
-              "description": "MHTimedRelay / MHIrrigation: default duration in seconds."
+              "description": "MHTimedRelay / MHIrrigation: default duration in seconds.",
+              "minimum": 1,
+              "maximum": 86400
             },
             "duration": {
               "title": "Motion reset (s)",
               "type": "integer",
-              "description": "MHDryContact (motion): seconds before resetting the motion state."
+              "description": "MHDryContact (motion): seconds before resetting the motion state.",
+              "minimum": 1,
+              "maximum": 3600
             },
             "refresh": {
               "title": "Refresh (s)",
               "type": "integer",
-              "description": "MHPowerMeter: update interval in seconds."
+              "description": "MHPowerMeter: update interval in seconds.",
+              "minimum": 1,
+              "maximum": 3600
             },
             "pul": {
               "title": "Pull (CEN) address",
